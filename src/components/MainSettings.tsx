@@ -1,22 +1,26 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { undoLimits } from "../store";
 
-export type WorkspaceMode = "vchat" | "vgame";
 export function MainSettings({
-  mode,
   dark,
-  disabled,
-  onMode,
+  undoLimit,
+  onUndoLimit,
   onAppearance,
   onClose,
 }: {
-  mode: WorkspaceMode;
   dark: boolean;
-  disabled: boolean;
-  onMode: (mode: WorkspaceMode) => void;
+  undoLimit: number;
+  onUndoLimit: (value: number) => void;
   onAppearance: (dark: boolean) => void;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDivElement>(null);
+  const [undoDraft, setUndoDraft] = useState<number | null>(null);
+  const commitUndoLimit = () => {
+    if (undoDraft === null) return;
+    onUndoLimit(undoDraft);
+    setUndoDraft(null);
+  };
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     dialog.current?.querySelector<HTMLButtonElement>("button")?.focus();
@@ -26,7 +30,10 @@ export function MainSettings({
     <div
       className="main-settings-backdrop"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) {
+          commitUndoLimit();
+          onClose();
+        }
       }}
     >
       <div
@@ -38,6 +45,7 @@ export function MainSettings({
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             event.stopPropagation();
+            commitUndoLimit();
             onClose();
           }
           if (event.key === "Tab") {
@@ -66,22 +74,6 @@ export function MainSettings({
           </button>
         </div>
         <label className="field">
-          <span>Workspace</span>
-          <select
-            disabled={disabled}
-            aria-label="Workspace mode"
-            value={mode}
-            onChange={(event) => onMode(event.target.value as WorkspaceMode)}
-          >
-            <option value="vchat">Vchat · co-writing</option>
-            <option value="vgame">Vgame · interactive fiction</option>
-          </select>
-        </label>
-        <p className="help">
-          Vchat keeps your continuous manuscript. Vgame stores its pages and
-          game state separately in the same project.
-        </p>
-        <label className="field">
           <span>Appearance</span>
           <select
             aria-label="Main appearance"
@@ -92,11 +84,22 @@ export function MainSettings({
             <option value="light">Light</option>
           </select>
         </label>
-        {disabled && (
-          <p className="help">
-            Finish or stop generation before switching workspaces.
-          </p>
-        )}
+        <label className="field">
+          <span>Undo history · {undoDraft ?? undoLimit} edits</span>
+          <input
+            type="range"
+            aria-label="Undo history"
+            min={undoLimits.min}
+            max={undoLimits.max}
+            value={undoDraft ?? undoLimit}
+            onChange={(event) =>
+              setUndoDraft(event.currentTarget.valueAsNumber)
+            }
+            onPointerUp={commitUndoLimit}
+            onKeyUp={commitUndoLimit}
+            onBlur={commitUndoLimit}
+          />
+        </label>
       </div>
     </div>
   );

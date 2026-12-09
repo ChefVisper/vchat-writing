@@ -28,32 +28,6 @@
   --hover: #405c7f;
   --bar: #304869;
 }
-:root[data-workspace="vgame"] {
-  --bg: #e2e8e3;
-  --panel: #d5ded7;
-  --card: #f0f5f1;
-  --text: #222;
-  --muted: #606060;
-  --border: #a8b9ac;
-  --accent: #4d8060;
-  --accent-bg: #cadbd0;
-  --hover: #bdd1c3;
-  --bar: #c8d6cc;
-  --ai-passage: #4c647b;
-}
-:root[data-workspace="vgame"][data-theme="dark"] {
-  --bg: #202824;
-  --panel: #2b3530;
-  --card: #19211d;
-  --text: #e4e4e4;
-  --muted: #b0bdb4;
-  --border: #465b4d;
-  --accent: #7bb895;
-  --accent-bg: #3a5143;
-  --hover: #486552;
-  --bar: #303e35;
-  --ai-passage: #b9c5d2;
-}
 .main-settings-backdrop {
   position: fixed;
   inset: 0;
@@ -82,9 +56,6 @@
 }
 .main-settings-heading h2 {
   margin: 0;
-}
-.game-connection-dialog {
-  width: min(560px, 100%);
 }
 @media (max-width: 550px) {
   .top-actions button[aria-label="Main settings"] span {
@@ -720,6 +691,15 @@ summary svg {
 .error {
   background: #422b30;
   color: #efb7b2;
+}
+.settings-error {
+  position: fixed;
+  right: 12px;
+  bottom: 64px;
+  z-index: 40;
+  max-width: min(420px, calc(100% - 24px));
+  border: 1px solid currentColor;
+  border-radius: 4px;
 }
 .searchbar {
   display: flex;

@@ -4,6 +4,27 @@ import { attachImportedLorebooks, migrateLorebooks } from "./lore/library";
 import { validLorebook } from "./lore/import";
 import { storage } from "./storage/stories";
 import { statesForText } from "./generation/stateHistory";
+export const undoLimits = { min: 5, max: 100, default: 20 };
+const UNDO_LIMIT_PREF = "undo-limit";
+
+function validUndoLimit(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= undoLimits.min &&
+    value <= undoLimits.max
+  );
+}
+
+function limitHistory(story: Story, limit: number): Story {
+  if (story.past.length <= limit && story.future.length <= limit) return story;
+  return {
+    ...story,
+    past: story.past.slice(-limit),
+    future: story.future.slice(0, limit),
+  };
+}
+
 interface State {
   stories: Story[];
   lorebooks: Lorebook[];
@@ -12,6 +33,8 @@ interface State {
   ready: boolean;
   saving: boolean;
   saveError: string;
+  undoLimit: number;
+  setUndoLimit: (limit: number) => void;
   init: () => Promise<void>;
   patch: (patch: Partial<Story>) => void;
   edit: (text: string) => void;
@@ -29,11 +52,12 @@ const pendingSaves = new Map<string, Story>();
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let savingCount = 0;
 let pendingLibrary: Lorebook[] | undefined;
+let pendingUndoLimit: number | undefined;
 let lastEdit:
   { storyId: string; text: string; at: number; kind: string } | undefined;
 function persist(story: Story) {
   pendingSaves.set(story.id, story);
-  useStore.setState({ saving: true });
+  if (!useStore.getState().saving) useStore.setState({ saving: true });
   // Coalesce typing/streaming snapshots. Never queue a full database write per token.
   if (!saveTimer) saveTimer = setTimeout(flushPending, 500);
 }
@@ -42,14 +66,18 @@ function flushPending() {
   saveTimer = undefined;
   const stories = [...pendingSaves.values()];
   const library = pendingLibrary;
+  const undoLimit = pendingUndoLimit;
   pendingLibrary = undefined;
+  pendingUndoLimit = undefined;
   pendingSaves.clear();
-  if (!stories.length && !library) return;
+  if (!stories.length && !library && undoLimit === undefined) return;
   savingCount++;
   queue = queue
     .then(async () => {
       if (library) await storage.saveLibrary(stories, library);
       else for (const story of stories) await storage.save(story);
+      if (undoLimit !== undefined)
+        await storage.setPref(UNDO_LIMIT_PREF, undoLimit);
     })
     .then(() => {
       useStore.setState({ saveError: "" });
@@ -62,7 +90,11 @@ function flushPending() {
     .finally(() => {
       savingCount--;
       useStore.setState({
-        saving: savingCount > 0 || pendingSaves.size > 0 || !!pendingLibrary,
+        saving:
+          savingCount > 0 ||
+          pendingSaves.size > 0 ||
+          !!pendingLibrary ||
+          pendingUndoLimit !== undefined,
       });
     });
 }
@@ -89,12 +121,29 @@ export const useStore = create<State>((set, get) => ({
   ready: false,
   saving: false,
   saveError: "",
+  undoLimit: undoLimits.default,
+  setUndoLimit: (undoLimit) => {
+    const state = get();
+    if (!validUndoLimit(undoLimit) || state.undoLimit === undoLimit) return;
+    const stories = state.stories.map((story) =>
+      limitHistory(story, undoLimit),
+    );
+    pendingUndoLimit = undoLimit;
+    set({ stories, undoLimit, saving: true });
+    if (!saveTimer) saveTimer = setTimeout(flushPending, 500);
+  },
   init: () =>
     (initialization ??= (async () => {
       let stories: Story[] = [];
       try {
         stories = await storage.all();
-        const savedBooks = await storage.pref("lorebooks");
+        const [savedBooks, savedUndoLimit] = await Promise.all([
+          storage.pref("lorebooks"),
+          storage.pref(UNDO_LIMIT_PREF),
+        ]);
+        const undoLimit = validUndoLimit(savedUndoLimit)
+          ? savedUndoLimit
+          : undoLimits.default;
         if (
           savedBooks !== undefined &&
           (!Array.isArray(savedBooks) || !savedBooks.every(validLorebook))
@@ -109,10 +158,11 @@ export const useStore = create<State>((set, get) => ({
           await storage.save(stories[0]);
         }
         set({
-          stories,
+          stories: stories.map((story) => limitHistory(story, undoLimit)),
           lorebooks: migrated.library,
           current: [...stories].sort((a, b) => b.modified - a.modified)[0].id,
           ready: true,
+          undoLimit,
         });
       } catch {
         const story = newStory();
@@ -127,7 +177,9 @@ export const useStore = create<State>((set, get) => ({
   patch: (patch) => {
     set((s) => ({
       stories: s.stories.map((x) =>
-        x.id === s.current ? { ...x, ...patch, modified: Date.now() } : x,
+        x.id === s.current
+          ? limitHistory({ ...x, ...patch, modified: Date.now() }, s.undoLimit)
+          : x,
       ),
     }));
     persist(get().stories.find((s) => s.id === get().current)!);
@@ -149,7 +201,7 @@ export const useStore = create<State>((set, get) => ({
       !s.text.endsWith("\n");
     get().patch({
       text,
-      past: grouped ? s.past : [...s.past, s.text].slice(-100),
+      past: grouped ? s.past : [...s.past, s.text],
       future: [],
     });
     lastEdit = { storyId: s.id, text, at: Date.now(), kind };
@@ -197,7 +249,7 @@ export const useStore = create<State>((set, get) => ({
   add: (story) => {
     let s = story ? { ...story, id: uid(), modified: Date.now() } : newStory();
     const attached = attachImportedLorebooks(s, get().lorebooks);
-    s = attached.stories[0];
+    s = limitHistory(attached.stories[0], get().undoLimit);
     if (attached.library.length !== get().lorebooks.length)
       get().setLorebooks(attached.library);
     set((x) => ({ stories: [...x.stories, s], current: s.id }));

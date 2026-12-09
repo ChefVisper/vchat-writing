@@ -3,19 +3,23 @@ import {
   ff54Config,
   ff54Modules,
   FF54_SOURCE,
+  newFF54Config,
   type FF54Config,
 } from "../presets/ff54";
-import { Field, Toggle } from "./Fields";
+import { Field, NumberField, Toggle } from "./Fields";
 import "./internal-states.css";
 
 export function FF54Settings({
   story,
   patch,
+  onError,
 }: {
   story: Story;
   patch: (value: Partial<Story>) => void;
+  onError: (message: string) => void;
 }) {
   const config = ff54Config(story);
+  const defaults = newFF54Config();
   const update = (value: Partial<FF54Config>) =>
     patch({ ff54: { ...config, ...value } });
   const limits: [keyof FF54Config, string, number, number][] = [
@@ -96,24 +100,16 @@ export function FF54Settings({
         <details className="ff54-group">
           <summary>State generation & context</summary>
           {limits.map(([key, label, min, max]) => (
-            <Field key={key} label={label}>
-              <input
-                type="number"
-                min={min}
-                max={max}
-                step="1"
-                value={config[key] as number}
-                onChange={(event) => {
-                  if (event.target.value)
-                    update({
-                      [key]: Math.max(
-                        min,
-                        Math.min(max, Math.round(+event.target.value)),
-                      ),
-                    });
-                }}
-              />
-            </Field>
+            <NumberField
+              key={key}
+              label={label}
+              min={min}
+              max={max}
+              value={config[key] as number}
+              defaultValue={defaults[key] as number}
+              onChange={(value) => update({ [key]: value })}
+              onError={onError}
+            />
           ))}
           <Toggle
             label="Internal States Thinking"

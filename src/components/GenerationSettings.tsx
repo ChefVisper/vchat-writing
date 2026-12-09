@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import {
+  defaults,
   noteConnection,
   type Story,
   type Settings,
   type Connection,
 } from "../types";
 import { credentialId } from "../storage/credentials";
-import { Field, Toggle } from "./Fields";
+import { Field, NumberField, Toggle } from "./Fields";
 import { providers } from "../providers";
 import { storage } from "../storage/stories";
 import { WritingPresetSettings } from "./WritingPresetSettings";
@@ -288,14 +289,17 @@ export function ConnectionsPanel({
 export function GenerationSettings({
   story,
   patch,
+  onError,
 }: {
   story: Story;
   patch: (p: Partial<Story>) => void;
+  onError: (message: string) => void;
 }) {
   const [presets, setPresets] = useState<
     { name: string; settings: Settings }[]
   >([]);
   const [name, setName] = useState("");
+  const [presetVersion, setPresetVersion] = useState(0);
   useEffect(() => {
     storage
       .pref("presets")
@@ -334,30 +338,19 @@ export function GenerationSettings({
     <>
       <h2>Settings</h2>
       <WritingPresetSettings story={story} patch={patch} />
-      <FF54Settings story={story} patch={patch} />
+      <FF54Settings story={story} patch={patch} onError={onError} />
       <div className="token-limits">
         {limits.map(([key, label, min, max]) => (
-          <Field key={key} label={label}>
-            <input
-              type="number"
-              min={min}
-              max={max}
-              step="1"
-              value={s[key] as number}
-              onChange={(e) => {
-                if (e.target.value)
-                  patch({
-                    settings: {
-                      ...s,
-                      [key]: Math.max(
-                        min,
-                        Math.min(max, Math.round(+e.target.value)),
-                      ),
-                    },
-                  });
-              }}
-            />
-          </Field>
+          <NumberField
+            key={`${key}-${presetVersion}`}
+            label={label}
+            min={min}
+            max={max}
+            value={s[key] as number}
+            defaultValue={defaults[key] as number}
+            onChange={(value) => patch({ settings: { ...s, [key]: value } })}
+            onError={onError}
+          />
         ))}
         <p className="help">
           Max Context includes input and output. Each request reserves its own
@@ -376,13 +369,15 @@ export function GenerationSettings({
           defaultValue=""
           onChange={(e) => {
             const p = presets.find((x) => x.name === e.target.value);
-            if (p)
+            if (p) {
               patch({
                 settings: {
                   ...s,
                   ...p.settings,
                 },
               });
+              setPresetVersion((version) => version + 1);
+            }
           }}
         >
           <option value="" disabled>
@@ -524,23 +519,17 @@ export function GenerationSettings({
           </p>
         )}
         {fields.map(([key, label, min, max, step]) => (
-          <Field key={key} label={label}>
-            <input
-              type="number"
-              min={min}
-              max={max}
-              step={step}
-              value={s[key] as number}
-              onChange={(e) =>
-                patch({
-                  settings: {
-                    ...s,
-                    [key]: Math.min(max, Math.max(min, +e.target.value)),
-                  },
-                })
-              }
-            />
-          </Field>
+          <NumberField
+            key={`${key}-${presetVersion}`}
+            label={label}
+            min={min}
+            max={max}
+            step={step}
+            value={s[key] as number}
+            defaultValue={defaults[key] as number}
+            onChange={(value) => patch({ settings: { ...s, [key]: value } })}
+            onError={onError}
+          />
         ))}
         <Field label="Stop sequences (one per line)">
           <textarea
