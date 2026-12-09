@@ -3,7 +3,7 @@ import { defaults, type Story, type Settings, type Connection } from "../types";
 import { storage } from "../storage/stories";
 import { credentialId } from "../storage/credentials";
 import { ConnectionPanel } from "./GenerationSettings";
-import { Field, Toggle } from "./Fields";
+import { Field, NumberField, Toggle } from "./Fields";
 import { providers } from "../providers";
 import {
   DEFAULT_CREATE_PROMPT,
@@ -19,6 +19,11 @@ import {
   type CharacterImport,
 } from "../generation/characterImport";
 const PREF = "create-workspace-v1";
+const createDefaults: Settings = {
+  ...defaults,
+  maxTokens: 2048,
+  streaming: false,
+};
 export function CreateWorkspace({
   source,
   keys,
@@ -26,6 +31,7 @@ export function CreateWorkspace({
   onBusy,
   onCreate,
   onClose,
+  onError,
 }: {
   source: Story;
   keys: Record<string, string>;
@@ -33,13 +39,9 @@ export function CreateWorkspace({
   onBusy: (busy: boolean) => void;
   onCreate: (story: Story) => void;
   onClose: () => void;
+  onError: (message: string) => void;
 }) {
-  const [settings, setSettings] = useState<Settings>({
-    ...defaults,
-    maxTokens: 2048,
-    thinkingMaxTokens: 2048,
-    streaming: false,
-  });
+  const [settings, setSettings] = useState(createDefaults);
   const [connection, setConnection] = useState<Connection>({
     ...source.connection,
   });
@@ -440,26 +442,23 @@ export function CreateWorkspace({
                   ["rep_pen", "Create repetition penalty", 1, 2],
                 ] as [keyof Settings, string, number, number][]
               ).map(([k, label, min, max]) => (
-                <Field key={k} label={label}>
-                  <input
-                    type="number"
-                    min={min}
-                    max={max}
-                    step={
-                      ["temperature", "top_p", "min_p", "rep_pen"].includes(k)
-                        ? 0.01
-                        : 1
-                    }
-                    value={settings[k] as number}
-                    onChange={(e) => {
-                      if (e.target.value)
-                        setSettings({
-                          ...settings,
-                          [k]: Math.max(min, Math.min(max, +e.target.value)),
-                        });
-                    }}
-                  />
-                </Field>
+                <NumberField
+                  key={k}
+                  label={label}
+                  min={min}
+                  max={max}
+                  step={
+                    ["temperature", "top_p", "min_p", "rep_pen"].includes(k)
+                      ? 0.01
+                      : 1
+                  }
+                  value={settings[k] as number}
+                  defaultValue={createDefaults[k] as number}
+                  onChange={(value) =>
+                    setSettings((settings) => ({ ...settings, [k]: value }))
+                  }
+                  onError={onError}
+                />
               ))}
               <Toggle
                 label="Create Thinking"

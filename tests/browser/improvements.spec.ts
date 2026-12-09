@@ -151,6 +151,7 @@ test("large history is saved compactly and remains editable after reload", async
     // Initialize that instance before using it to prepare the database fixture.
     await useStore.getState().init();
     const store = useStore.getState();
+    store.setUndoLimit(100);
     const states = Array.from(
       { length: 80 },
       (_, i) => base + " Another sentence.".repeat(i),
@@ -201,4 +202,101 @@ test("large history is saved compactly and remains editable after reload", async
     .getByRole("textbox", { name: "Story manuscript" })
     .pressSequentially(" More.");
   await expectEditor(page, base + " Another sentence.".repeat(78) + " More.");
+});
+
+test("undo history defaults to 20 and keeps the selected limit after reload", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Main settings" }).click();
+  const limit = page.getByRole("slider", { name: "Undo history" });
+  await expect(limit).toHaveValue("20");
+  await limit.press("End");
+  await expect(limit).toHaveValue("100");
+  await limit.press("Home");
+  await expect(limit).toHaveValue("5");
+  await page.getByRole("button", { name: "Close main settings" }).click();
+
+  for (let i = 0; i <= 7; i++) await setEditorText(page, `Passage ${i}`);
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  for (let i = 0; i < 5; i++) await undo.click();
+  await expect(undo).toBeDisabled();
+  await expectEditor(page, "Passage 2");
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await expectEditor(page, "Passage 3");
+  await expect(page.locator(".saved")).toHaveText("Saved");
+  await page.reload();
+  await expectEditor(page, "Passage 3");
+  await page.getByRole("button", { name: "Main settings" }).click();
+  await expect(limit).toHaveValue("5");
+});
+
+test("old workspace preferences and records open in the writing editor", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator(".cm-editor").waitFor();
+  await page.evaluate(async () => {
+    const path = "/src/store.ts";
+    const { useStore } = await import(path);
+    await useStore.getState().init();
+    useStore.getState().patch({
+      text: "Writing manuscript.",
+      vgame: { pages: [{ prose: "Archived game passage." }] },
+      thoughts: [
+        {
+          id: "legacy",
+          at: 0,
+          model: "model",
+          provider: "kobold",
+          purpose: "game",
+          text: "Archived reasoning.",
+          selected: true,
+        },
+      ],
+    });
+    await useStore.getState().flush();
+    const storagePath = "/src/storage/stories.ts";
+    const { storage } = await import(storagePath);
+    await storage.setPref("workspace-mode", "vgame");
+  });
+  await page.reload();
+  await expectEditor(page, "Writing manuscript.");
+  await page.getByRole("button", { name: "Main settings" }).click();
+  await expect(page.getByLabel("Workspace mode")).toHaveCount(0);
+  await page.getByRole("button", { name: "Close main settings" }).click();
+  await page.getByRole("button", { name: "Thinking", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Thinking" })).toBeVisible();
+  await expect(page.getByText("Archived reasoning.")).toHaveCount(0);
+});
+
+test("numeric settings accept intermediate text and validate the final value", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  await settings.click();
+  const context = page.getByRole("spinbutton", {
+    name: "Max context (tokens)",
+  });
+  await context.fill("");
+  await expect(context).toHaveValue("");
+  await context.pressSequentially("16384");
+  await expect(context).toHaveValue("16384");
+  await context.press("Enter");
+
+  const minP = page.getByRole("spinbutton", { name: "Min P", exact: true });
+  await minP.fill("");
+  await minP.pressSequentially("0.125");
+  await minP.press("Tab");
+  await expect(minP).toHaveValue("0.125");
+  await context.fill("0");
+  await expect(context).toHaveValue("0");
+  await page.getByRole("button", { name: "Close writing tools" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Restored the default of 8192",
+  );
+  await settings.click();
+  await expect(context).toHaveValue("8192");
+  await expect(minP).toHaveValue("0.125");
 });

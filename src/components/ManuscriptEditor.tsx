@@ -18,10 +18,15 @@ import {
   type DecorationSet,
 } from "@codemirror/view";
 import { insertNewline, standardKeymap } from "@codemirror/commands";
+import { changedSpan } from "../textChanges";
 export { EditorView };
 
 function newline(view: EditorView) {
   return view.state.readOnly || insertNewline(view);
+}
+
+function normalizeLineEndings(text: string) {
+  return text.replace(/\r\n?/g, "\n");
 }
 
 const highlight = StateEffect.define<{ from: number; to: number } | null>();
@@ -107,10 +112,11 @@ export const ManuscriptEditor = forwardRef<ManuscriptHandle, Props>(
     );
     useLayoutEffect(() => {
       if (!host.current) return;
+      lastText.current = normalizeLineEndings(current.current.text);
       const editor = new EditorView({
         parent: host.current,
         state: EditorState.create({
-          doc: current.current.text,
+          doc: lastText.current,
           extensions: [
             EditorView.lineWrapping,
             keymap.of([{ key: "Enter", run: newline, shift: newline }]),
@@ -128,7 +134,17 @@ export const ManuscriptEditor = forwardRef<ManuscriptHandle, Props>(
             }),
             EditorView.updateListener.of((update) => {
               if (update.docChanged && !syncing.current) {
-                lastText.current = update.state.doc.toString();
+                const previous = lastText.current;
+                let text = "";
+                let copiedThrough = 0;
+                update.changes.iterChanges(
+                  (from, to, _fromNew, _toNew, insert) => {
+                    text +=
+                      previous.slice(copiedThrough, from) + insert.toString();
+                    copiedThrough = to;
+                  },
+                );
+                lastText.current = text + previous.slice(copiedThrough);
                 current.current.onChange(lastText.current);
               }
             }),
@@ -203,32 +219,15 @@ export const ManuscriptEditor = forwardRef<ManuscriptHandle, Props>(
       if (!editor) return;
       const old = lastText.current;
       if (old === props.text) return;
-      let from = 0;
-      if (props.text.startsWith(old) || old.startsWith(props.text))
-        from = Math.min(old.length, props.text.length);
-      else
-        while (
-          from < old.length &&
-          from < props.text.length &&
-          old.charCodeAt(from) === props.text.charCodeAt(from)
-        )
-          from++;
-      let oldEnd = old.length,
-        newEnd = props.text.length;
-      while (
-        oldEnd > from &&
-        newEnd > from &&
-        old.charCodeAt(oldEnd - 1) === props.text.charCodeAt(newEnd - 1)
-      ) {
-        oldEnd--;
-        newEnd--;
-      }
+      const text = normalizeLineEndings(props.text);
+      if (old === text) return;
+      const { from, beforeEnd, afterEnd } = changedSpan(old, text);
       syncing.current = true;
       try {
         editor.dispatch({
-          changes: { from, to: oldEnd, insert: props.text.slice(from, newEnd) },
+          changes: { from, to: beforeEnd, insert: text.slice(from, afterEnd) },
         });
-        lastText.current = props.text;
+        lastText.current = text;
       } finally {
         syncing.current = false;
       }
