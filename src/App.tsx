@@ -26,7 +26,6 @@ import {
   Upload,
   Copy,
   Trash2,
-  GitBranch,
   Camera,
   History,
   X,
@@ -35,6 +34,8 @@ import {
   ChevronDown,
   Settings,
 } from "lucide-react";
+import { BranchMenu } from "./components/BranchMenu";
+import { storyCards } from "./branches";
 import { useStore } from "./store";
 import {
   uid,
@@ -56,7 +57,7 @@ import { providers } from "./providers";
 import {
   retryBase,
   cleanContinuation,
-  continuationText,
+  continuationReader,
   trimIncomplete,
   branchTitle,
 } from "./generation/history";
@@ -107,6 +108,13 @@ const tabs = [
   { id: "prompt", label: "View prompt", icon: Code2 },
   { id: "history", label: "History", icon: History },
 ];
+function countWords(text: string) {
+  const words = /\S+/g;
+  let count = 0;
+  while (words.test(text)) count++;
+  return count;
+}
+
 export default function App() {
   const store = useStore();
   const { patch } = store;
@@ -206,7 +214,6 @@ export default function App() {
     setRewrite(null);
     setRewriteDraft("");
     setError("");
-    setStatus("Not connected");
   }, [store.current]);
   useLayoutEffect(() => {
     if (!followGeneration.current || !editor.current) return;
@@ -217,8 +224,8 @@ export default function App() {
     return () => cancelAnimationFrame(frame);
   }, [story?.text]);
   useEffect(() => {
-    editor.current?.scrollToEnd();
-  }, [store.current]);
+    if (!library && !creating) editor.current?.scrollToEnd();
+  }, [store.current, library, creating]);
   useLayoutEffect(() => {
     if (!busy && settleScroll.current) {
       settleScroll.current = false;
@@ -236,10 +243,7 @@ export default function App() {
     const timer = setTimeout(() => setCountText(story?.text ?? ""), 250);
     return () => clearTimeout(timer);
   }, [story?.text]);
-  const words = useMemo(
-    () => (countText.trim() ? countText.trim().split(/\s+/).length : 0),
-    [countText],
-  );
+  const words = useMemo(() => countWords(countText), [countText]);
   function openRewrite() {
     const selection = editor.current?.selection();
     if (!selection) {
@@ -628,19 +632,18 @@ export default function App() {
       let completed = false;
       let wrotePassage = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
+      const readPassage = continuationReader(
+        before,
+        s.settings.trimRepeatedPrefix ?? true,
+      );
+      let finalPassage: string | undefined;
+      let rendered = before;
       const renderDraft = () => {
         timer = undefined;
-        patch({
-          text:
-            before +
-            continuationText(
-              before,
-              raw,
-              s.settings.trimRepeatedPrefix ?? true,
-              true,
-            ),
-        });
-        scrollEditorToBottom();
+        const text = before + readPassage(raw, true);
+        if (text === rendered) return;
+        rendered = text;
+        patch({ text });
       };
       try {
         await providers[s.connection.kind].generate({
@@ -657,13 +660,8 @@ export default function App() {
             if (!timer) timer = setTimeout(renderDraft, 80);
           },
         });
-        if (
-          !continuationText(
-            before,
-            raw,
-            s.settings.trimRepeatedPrefix ?? true,
-          ).trim()
-        )
+        finalPassage = readPassage(raw);
+        if (!finalPassage.trim())
           throw new Error(
             cleanContinuation(raw).trim()
               ? "The model only repeated existing text. No new prose was added. Retry or edit the prompt."
@@ -675,11 +673,7 @@ export default function App() {
       } finally {
         clearTimeout(timer);
         thoughts.finish();
-        const clean = continuationText(
-          before,
-          raw,
-          s.settings.trimRepeatedPrefix ?? true,
-        );
+        const clean = finalPassage ?? readPassage(raw);
         const addition =
           s.settings.trimIncomplete && !c.signal.aborted
             ? trimIncomplete(before, clean)
@@ -805,15 +799,6 @@ export default function App() {
       ],
     });
     setNotice("Snapshot saved.");
-  }
-  function branch() {
-    if (!story) return;
-    store.add({
-      ...story,
-      parent: story.id,
-      title: branchTitle(story, store.stories),
-    });
-    setNotice("Branch created. Your original is in the library.");
   }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1025,33 +1010,31 @@ export default function App() {
             </div>
           </div>
           <div className="story-grid">
-            {[...store.stories]
-              .sort((a, b) => b.modified - a.modified)
-              .map((s) => (
+            {storyCards(store.stories, store.selected).map(
+              ({ root: s, active }) => (
                 <article className="story-card" key={s.id}>
                   <button
                     className="story-open"
                     onClick={() => {
-                      store.select(s.id);
+                      store.select(active.id);
                       setLibrary(false);
                     }}
                   >
                     <BookOpen size={25} />
-                    <small>{s.parent ? "BRANCH" : "MANUSCRIPT"}</small>
+                    <small>MANUSCRIPT</small>
                     <h2>{s.title}</h2>
-                    <p>{s.text.slice(0, 220) || "Empty document"}</p>
+                    <p>{active.text.slice(0, 220) || "Empty document"}</p>
                   </button>
                   <div className="story-meta">
                     <small>
-                      {new Date(s.modified).toLocaleDateString()} ·{" "}
-                      {s.text.trim() ? s.text.trim().split(/\s+/).length : 0}{" "}
-                      words
+                      {new Date(active.modified).toLocaleDateString()} ·{" "}
+                      {countWords(active.text)} words
                     </small>
                     <button
                       className="icon"
                       aria-label={"Duplicate " + s.title}
                       onClick={() =>
-                        store.add({ ...s, title: s.title + " · copy" })
+                        store.add({ ...active, title: s.title + " · copy" })
                       }
                     >
                       <Copy size={15} />
@@ -1061,7 +1044,9 @@ export default function App() {
                       aria-label={"Delete " + s.title}
                       onClick={() => {
                         if (
-                          confirm(`Delete “${s.title}”? This cannot be undone.`)
+                          confirm(
+                            `Delete “${s.title}” and all its branches? This cannot be undone.`,
+                          )
                         )
                           void store.remove(s.id);
                       }}
@@ -1070,7 +1055,8 @@ export default function App() {
                     </button>
                   </div>
                 </article>
-              ))}
+              ),
+            )}
           </div>
         </main>
       ) : (
@@ -1245,6 +1231,7 @@ export default function App() {
                   >
                     <Redo2 size={17} />
                   </button>
+                  <BranchMenu story={story} busy={busy} />
                   <span className="document-status">
                     {busy ? phase + "…" : words.toLocaleString() + " words"}
                   </span>
@@ -1340,7 +1327,7 @@ export default function App() {
                       <X size={17} />
                     </button>
                   </div>
-                  <div className="panel-body">
+                  <div className="panel-body" key={story.id}>
                     <fieldset
                       disabled={busy && panel !== "states"}
                       className="panel-fieldset"
@@ -1545,9 +1532,6 @@ export default function App() {
                             <button onClick={snapshot}>
                               <Camera size={16} /> Snapshot
                             </button>
-                            <button onClick={branch}>
-                              <GitBranch size={16} /> Branch
-                            </button>
                           </div>
                           <h3>Snapshots</h3>
                           {story.snapshots.length === 0 && (
@@ -1588,10 +1572,9 @@ export default function App() {
                               <p>{s.after.slice(s.before.length)}</p>
                               <button
                                 onClick={() => {
-                                  store.add({
+                                  store.branch({
                                     ...story,
                                     title: branchTitle(story, store.stories),
-                                    parent: story.id,
                                     text: s.after,
                                     ...statesForText(
                                       story,
@@ -1602,6 +1585,7 @@ export default function App() {
                                       s.notesAfter ||
                                       s.notesBefore ||
                                       story.notes,
+                                    pending: [],
                                     past: [],
                                     future: [],
                                     segments: story.segments.slice(
@@ -1609,7 +1593,6 @@ export default function App() {
                                       story.segments.indexOf(s) + 1,
                                     ),
                                   });
-                                  setPending([]);
                                 }}
                               >
                                 Branch from here

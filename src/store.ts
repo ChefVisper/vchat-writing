@@ -4,6 +4,18 @@ import { attachImportedLorebooks, migrateLorebooks } from "./lore/library";
 import { validLorebook } from "./lore/import";
 import { storage } from "./storage/stories";
 import { statesForText } from "./generation/stateHistory";
+import { flattenBranches } from "./branches";
+import {
+  changesPreferences,
+  writingPreferences,
+} from "./storage/writingPreferences";
+const WRITING = "writing-preferences";
+const NAVIGATION = "story-navigation";
+interface Navigation {
+  current: string;
+  selected: Record<string, string>;
+}
+
 export const undoLimits = { min: 5, max: 100, default: 20 };
 const UNDO_LIMIT_PREF = "undo-limit";
 
@@ -25,11 +37,10 @@ function limitHistory(story: Story, limit: number): Story {
   };
 }
 
-interface State {
+interface State extends Navigation {
   stories: Story[];
   lorebooks: Lorebook[];
   setLorebooks: (books: Lorebook[]) => void;
-  current: string;
   ready: boolean;
   saving: boolean;
   saveError: string;
@@ -42,6 +53,7 @@ interface State {
   undo: () => void;
   redo: () => void;
   add: (story?: Story) => void;
+  branch: (story: Story) => void;
   select: (id: string) => void;
   remove: (id: string) => Promise<void>;
   flush: () => Promise<void>;
@@ -51,12 +63,12 @@ let initialization: Promise<void> | undefined;
 const pendingSaves = new Map<string, Story>();
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let savingCount = 0;
-let pendingLibrary: Lorebook[] | undefined;
-let pendingUndoLimit: number | undefined;
+let preferences = new Map<string, unknown>();
+const removed = new Set<string>();
 let lastEdit:
   { storyId: string; text: string; at: number; kind: string } | undefined;
-function persist(story: Story) {
-  pendingSaves.set(story.id, story);
+function persist(story?: Story) {
+  if (story) pendingSaves.set(story.id, story);
   if (!useStore.getState().saving) useStore.setState({ saving: true });
   // Coalesce typing/streaming snapshots. Never queue a full database write per token.
   if (!saveTimer) saveTimer = setTimeout(flushPending, 500);
@@ -65,19 +77,18 @@ function flushPending() {
   clearTimeout(saveTimer);
   saveTimer = undefined;
   const stories = [...pendingSaves.values()];
-  const library = pendingLibrary;
-  const undoLimit = pendingUndoLimit;
-  pendingLibrary = undefined;
-  pendingUndoLimit = undefined;
+  const prefs = preferences;
+  preferences = new Map();
+  const deletions = [...removed];
+  removed.clear();
   pendingSaves.clear();
-  if (!stories.length && !library && undoLimit === undefined) return;
+  if (!stories.length && !prefs.size && !deletions.length) return;
   savingCount++;
   queue = queue
     .then(async () => {
-      if (library) await storage.saveLibrary(stories, library);
-      else for (const story of stories) await storage.save(story);
-      if (undoLimit !== undefined)
-        await storage.setPref(UNDO_LIMIT_PREF, undoLimit);
+      if (prefs.size || deletions.length || stories.length > 1)
+        await storage.saveBatch(stories, prefs, deletions);
+      else await storage.save(stories[0]);
     })
     .then(() => {
       useStore.setState({ saveError: "" });
@@ -93,8 +104,8 @@ function flushPending() {
         saving:
           savingCount > 0 ||
           pendingSaves.size > 0 ||
-          !!pendingLibrary ||
-          pendingUndoLimit !== undefined,
+          preferences.size > 0 ||
+          removed.size > 0,
       });
     });
 }
@@ -113,11 +124,11 @@ export const useStore = create<State>((set, get) => ({
       return changed;
     });
     set({ lorebooks: books, stories });
-    pendingLibrary = books;
-    set({ saving: true });
-    if (!saveTimer) saveTimer = setTimeout(flushPending, 500);
+    preferences.set("lorebooks", books);
+    persist();
   },
   current: "",
+  selected: {},
   ready: false,
   saving: false,
   saveError: "",
@@ -128,7 +139,7 @@ export const useStore = create<State>((set, get) => ({
     const stories = state.stories.map((story) =>
       limitHistory(story, undoLimit),
     );
-    pendingUndoLimit = undoLimit;
+    preferences.set(UNDO_LIMIT_PREF, undoLimit);
     set({ stories, undoLimit, saving: true });
     if (!saveTimer) saveTimer = setTimeout(flushPending, 500);
   },
@@ -137,10 +148,13 @@ export const useStore = create<State>((set, get) => ({
       let stories: Story[] = [];
       try {
         stories = await storage.all();
-        const [savedBooks, savedUndoLimit] = await Promise.all([
-          storage.pref("lorebooks"),
-          storage.pref(UNDO_LIMIT_PREF),
-        ]);
+        const [savedBooks, savedUndoLimit, savedWriting, navigation] =
+          await Promise.all([
+            storage.pref("lorebooks"),
+            storage.pref(UNDO_LIMIT_PREF),
+            storage.pref(WRITING),
+            storage.pref(NAVIGATION),
+          ]);
         const undoLimit = validUndoLimit(savedUndoLimit)
           ? savedUndoLimit
           : undoLimits.default;
@@ -157,10 +171,28 @@ export const useStore = create<State>((set, get) => ({
           stories = [newStory(true)];
           await storage.save(stories[0]);
         }
+        const normalized = flattenBranches(stories);
+        const changed = normalized.filter((story, i) => story !== stories[i]);
+        const recent = [...normalized].sort((a, b) => b.modified - a.modified);
+        const active =
+          recent.find((story) => story.id === navigation?.current) ?? recent[0];
+        const shared = savedWriting ?? writingPreferences(active);
+        const selected: Record<string, string> = {};
+        for (const story of recent) {
+          const root = story.parent ?? story.id;
+          if (!selected[root] || navigation?.selected?.[root] === story.id)
+            selected[root] = story.id;
+        }
+        selected[active.parent ?? active.id] = active.id;
+        if (!savedWriting || changed.length)
+          await storage.saveBatch(changed, new Map([[WRITING, shared]]));
         set({
-          stories: stories.map((story) => limitHistory(story, undoLimit)),
+          stories: normalized.map((story) =>
+            limitHistory({ ...story, ...shared }, undoLimit),
+          ),
           lorebooks: migrated.library,
-          current: [...stories].sort((a, b) => b.modified - a.modified)[0].id,
+          current: active.id,
+          selected,
           ready: true,
           undoLimit,
         });
@@ -175,14 +207,23 @@ export const useStore = create<State>((set, get) => ({
       }
     })()),
   patch: (patch) => {
-    set((s) => ({
-      stories: s.stories.map((x) =>
-        x.id === s.current
-          ? limitHistory({ ...x, ...patch, modified: Date.now() }, s.undoLimit)
-          : x,
-      ),
-    }));
-    persist(get().stories.find((s) => s.id === get().current)!);
+    const state = get();
+    const current = state.stories.find((story) => story.id === state.current)!;
+    const updated = limitHistory({ ...current, ...patch }, state.undoLimit);
+    const shared = changesPreferences(patch)
+      ? writingPreferences(updated)
+      : undefined;
+    const documentChanged =
+      !shared || Object.keys(patch).some((key) => !Object.hasOwn(shared, key));
+    if (documentChanged) updated.modified = Date.now();
+    if (shared) preferences.set(WRITING, shared);
+    set({
+      stories: state.stories.map((story) => {
+        if (story === current) return updated;
+        return shared ? { ...story, ...shared } : story;
+      }),
+    });
+    persist(documentChanged ? updated : undefined);
   },
   edit: (text) => {
     const s = get().stories.find((x) => x.id === get().current)!;
@@ -247,25 +288,73 @@ export const useStore = create<State>((set, get) => ({
     });
   },
   add: (story) => {
-    let s = story ? { ...story, id: uid(), modified: Date.now() } : newStory();
-    const attached = attachImportedLorebooks(s, get().lorebooks);
-    s = limitHistory(attached.stories[0], get().undoLimit);
+    const source = story ?? newStory();
+    const attached = attachImportedLorebooks(source, get().lorebooks);
     if (attached.library.length !== get().lorebooks.length)
       get().setLorebooks(attached.library);
-    set((x) => ({ stories: [...x.stories, s], current: s.id }));
-    persist(s);
+    const current = get().stories.find((s) => s.id === get().current);
+    const created = limitHistory(
+      {
+        ...attached.stories[0],
+        ...writingPreferences(current ?? source),
+        id: uid(),
+        parent: undefined,
+        modified: Date.now(),
+      },
+      get().undoLimit,
+    );
+    set((state) => ({ stories: [...state.stories, created] }));
+    pendingSaves.set(created.id, created);
+    get().select(created.id);
+  },
+  branch: (story) => {
+    const created = {
+      ...story,
+      id: uid(),
+      parent: story.parent ?? story.id,
+      modified: Date.now(),
+    };
+    set((state) => ({ stories: [...state.stories, created] }));
+    pendingSaves.set(created.id, created);
+    get().select(created.id);
   },
   select: (current) => {
+    const state = get();
+    const story = state.stories.find((s) => s.id === current);
+    if (!story) return;
     lastEdit = undefined;
-    set({ current });
+    const selected = { ...state.selected, [story.parent ?? current]: current };
+    preferences.set(NAVIGATION, { current, selected });
+    set({ current, selected, saving: true });
+    flushPending();
   },
   remove: async (id) => {
-    flushPending();
+    const state = get();
+    const target = state.stories.find((story) => story.id === id);
+    if (!target) return;
+    const stories = state.stories.filter((story) => {
+      if (story.id !== id && story.parent !== id) return true;
+      pendingSaves.delete(story.id);
+      removed.add(story.id);
+      return false;
+    });
+    const selected = { ...state.selected };
+    if (!target.parent) delete selected[id];
+    else if (selected[target.parent] === id)
+      selected[target.parent] = target.parent;
+    set({ stories, selected });
+    if (!stories.length)
+      get().add({ ...newStory(), ...writingPreferences(target) });
+    else {
+      const root = stories.find((s) => !s.parent)!;
+      const next =
+        stories.find((s) => s.id === state.current)?.id ??
+        target.parent ??
+        selected[root.id] ??
+        root.id;
+      get().select(next);
+    }
     await queue;
-    await storage.remove(id);
-    set((s) => ({ stories: s.stories.filter((x) => x.id !== id) }));
-    if (!get().stories.length) get().add();
-    else if (get().current === id) set({ current: get().stories[0].id });
   },
   flush: async () => {
     flushPending();

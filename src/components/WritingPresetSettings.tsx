@@ -45,8 +45,8 @@ export function WritingPresetSettings({
         </select>
       </Field>
       <p className="help">
-        Saved with this story. Both presets keep their own prompt; connection
-        and generation settings stay as configured.
+        Writing settings apply to all stories and branches on this device. Each
+        preset has its own prompt.
       </p>
       {story.writingPreset === "writers-block" && (
         <>

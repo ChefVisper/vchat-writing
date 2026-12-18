@@ -46,9 +46,13 @@ Type directly into any part of the manuscript. **Continue** appends model output
 
 Other text fields retain normal editing shortcuts. Focus mode hides the surrounding tools. Settings include font size, page width, generation presets, and provider-appropriate sampling controls. Light and dark appearances persist locally.
 
-The library supports creating, duplicating, renaming (edit the manuscript title), importing, and deleting stories. History provides snapshots, branch creation, and text/project export. Branches are numbered within their story family: `Story · Branch 1`, `Story · Branch 2`, etc. Full JSON projects preserve memory, lore, notes and revisions, settings, pending note reviews, generation records, snapshots, and document undo history. **Main settings → Undo history** sets a browser-wide limit of 5–100 edits with a default of 20. Lowering it drops older undo entries outside the new limit.
+**My stories** shows one card per manuscript and reopens its last selected branch. Use **Branch** next to Undo and Redo to switch between Main and numbered branches or create a new branch from the current text. The arrow marks the active branch. Select another branch before deleting one with ×. Main stays available. Deleting the library card deletes the whole family after confirmation. Duplicate and History exports use the selected branch. Full JSON projects preserve memory, lore, notes and revisions, settings, pending note reviews, generation records, snapshots, and document undo history.
 
-**Greetings** in the writing toolbar stores alternate opening texts. Add one manually, save the current manuscript as an opening (up to 100,000 characters), or import a card's first message and alternate greetings. **Start with this greeting** creates a fresh story with a copy of the current Memory, Author's note, notes (including their revisions), active lorebook selections, connections, prompts and settings. It does not replace the source manuscript. Generation/undo history, thinking, pending reviews and one-shot instructions start empty. Later edits to those story-specific fields are independent; the lorebook library remains shared. Greetings are not a live shared-character database. Up to 100 greetings are saved locally and in project exports.
+Writing and note connections, selected models, prompt templates, generation presets, and token budgets are shared across manuscripts and branches in this browser. On first upgrade, the most recently modified manuscript supplies the shared settings. Importing a project keeps your current shared settings. Fetched model lists are saved locally per provider and endpoint. Use **Fetch models** to refresh them. Manuscript text, memory, notes, selected lorebooks, and undo history stay independent.
+
+**Main settings → Undo history** sets a browser-wide limit of 5–100 edits with a default of 20. Lowering it drops older undo entries outside the new limit.
+
+**Greetings** in the writing toolbar stores alternate opening texts. Add one manually, save the current manuscript as an opening (up to 100,000 characters), or import a card's first message and alternate greetings. **Start with this greeting** creates a fresh story with a copy of the current Memory, Author's note, notes (including their revisions), and active lorebook selections. It does not replace the source manuscript. Generation/undo history, thinking, pending reviews and one-shot instructions start empty. Later edits to those story-specific fields are independent; the lorebook library remains shared. Greetings are not a live shared-character database. Up to 100 greetings are saved locally and in project exports.
 
 Numeric generation settings can be cleared and retyped. Leaving a field saves a valid value. An invalid value restores the field’s default and shows an error.
 
@@ -56,7 +60,7 @@ Numeric generation settings can be cleared and retyped. Leaving a field saves a 
 
 ### Writing presets
 
-**Settings → Writing preset** selects **Default** (the existing writing prompt) or **Writer's Block** for the current story. Switching keeps your manuscript, context, notes, API/model, samplers and output budgets intact. Each profile has its own editable template in **Prompt**. Returning to Default restores its original/custom template; Writer's Block's choices are retained separately. New blank stories start on Default. Profiles, choices and both templates survive local saves, project export, branches, greetings and stories created through Create.
+**Settings → Writing preset** selects **Default** (the existing writing prompt) or **Writer's Block** for all stories. Switching keeps your manuscript, context, notes, API/model, samplers and output budgets intact. Each profile has its own editable template in **Prompt**. Returning to Default restores its original/custom template; Writer's Block's choices are retained separately. New blank stories use the current preset. Profiles, choices and both templates survive local saves, project export, branches, greetings and stories created through Create.
 
 Writer's Block is a co-writing adaptation of [Writer's Block Unlimited V2 by deiomo](https://github.com/deiomo/Writer-s-Block-Unlimited), under its MIT license. It has narrative momentum, viewpoint, relative passage length, tone combinations, prose style, dialogue and character controls. Seven optional modules cover character behavior/subtext, distinct voices, limited knowledge, unforced endings, repetition, supporting characters and a lived-in setting. Its controls appear in the assembled prompt and count against Max Context; old prose is trimmed before preset rules. Author scene/editing directions take priority. Writing Output still caps visible prose; a relative length choice never changes that cap.
 
@@ -146,7 +150,7 @@ Clean implementation informed by official documentation; no upstream source or U
 
 ## Compact interface and OpenRouter
 
-The editor defaults to dark blue/charcoal with system fonts. The document starts directly below the toolbar; its name is a small field in the top bar. Notes and other panels start closed. Settings has one Max Context limit and separate Writing Output and Note Output budgets. Each request's effective input budget is Max Context minus that request's output budget. These settings persist per story and in project exports.
+The editor defaults to dark blue/charcoal with system fonts. The document starts directly below the toolbar; its name is a small field in the top bar. Notes and other panels start closed. Settings has one Max Context limit and separate Writing Output and Note Output budgets. Each request's effective input budget is Max Context minus that request's output budget. These settings apply across stories and are included in project exports.
 
 Open AI, select OpenRouter, enter your API key and a provider/model-id, then test the connection. The default base URL is https://openrouter.ai/api/v1. Connection testing validates the key and retrieves the selected model's context window without generating text. Keys persist in this browser's local storage.
 
@@ -176,7 +180,7 @@ OpenRouter and AI Horde work through the phone's internet connection. If KoboldC
 
 The model picker in Connection can fetch available model IDs for the selected provider. OpenRouter responses containing reasoning but no visible prose now show a specific error; increasing **Writing Output** in Settings or choosing another model can resolve it. Continuous typing is grouped into an undo step, while each AI continuation remains a separate step.
 
-The manuscript editor scrolls within its own writing area and follows new AI prose to the bottom. In **Prompt**, edit the per-story prompt template. `{{context}}` inserts the selected memory, lore, notes, and earlier story text; `{{story}}` inserts the continuation point. Both placeholders are required. The exact assembled prompt is previewed below the editor, and the template is saved in local projects and JSON exports.
+The manuscript editor scrolls within its own writing area and follows new AI prose to the bottom. In **Prompt**, edit the shared prompt template. `{{context}}` inserts the selected memory, lore, notes, and earlier story text; `{{story}}` inserts the continuation point. Both placeholders are required. The exact assembled prompt is previewed below the editor, and the template is saved in local projects and JSON exports.
 
 ## Writing and notes controls
 
@@ -223,7 +227,7 @@ To update an existing Termux installation, stop the server with Ctrl+C, then:
 
 ```sh
 cd ~/vchat-writing
-git pull --ff-only
+git pull --ff-only origin main
 npm ci
 npm run dev
 ```

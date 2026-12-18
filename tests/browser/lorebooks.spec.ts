@@ -5,6 +5,7 @@ async function state(page: Page) {
   return page.evaluate(async () => {
     const path = "/src/store.ts";
     const { useStore } = await import(path);
+    await useStore.getState().init();
     const s = useStore.getState();
     await s.flush();
     return { books: s.lorebooks, stories: s.stories, current: s.current };

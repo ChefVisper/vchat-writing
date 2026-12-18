@@ -1,10 +1,11 @@
 import type { Story } from "../types";
 export function branchTitle(story: Story, stories: Story[]) {
+  const byId = new Map(stories.map((s) => [s.id, s]));
   const root = (s: Story) => {
     const seen = new Set<string>();
     while (s.parent && !seen.has(s.id)) {
       seen.add(s.id);
-      const parent = stories.find((x) => x.id === s.parent);
+      const parent = byId.get(s.parent);
       if (!parent) break;
       s = parent;
     }
@@ -87,9 +88,15 @@ export function trimRepeatedPrefix(
   streaming = false,
 ) {
   if (!before || !addition) return addition;
-  const input = comparable(
-    before.slice(-6000).replace(/(?:\.{2,}|…)\s*$/, ""),
-  ).normalized;
+  return trimOverlap(normalizedTail(before), addition, streaming);
+}
+
+function normalizedTail(before: string) {
+  return comparable(before.slice(-6000).replace(/(?:\.{2,}|…)\s*$/, ""))
+    .normalized;
+}
+
+function trimOverlap(input: string, addition: string, streaming: boolean) {
   const start = addition.length - addition.trimStart().length;
   const output = comparable(addition.slice(start, start + 6000));
   const pattern = output.normalized;
@@ -98,11 +105,10 @@ export function trimRepeatedPrefix(
   // input suffix. Once it diverges, render it or remove the completed overlap.
   if (streaming && pattern.length < 120) {
     for (const m of input.matchAll(/(?:^|\s|[.!?])([^\s])/g)) {
-      const suffix = input.slice(m.index! + m[0].length - m[1].length);
+      const start = m.index! + m[0].length - m[1].length;
       if (
-        suffix.trim().split(/\s+/).length >= 3 &&
-        suffix.startsWith(pattern) &&
-        pattern.length <= suffix.length
+        input.startsWith(pattern, start) &&
+        /\S+\s+\S+\s+\S+/.test(input.slice(start))
       )
         return "";
     }
@@ -126,12 +132,21 @@ export function trimRepeatedPrefix(
   return addition.slice(start + output.ends[matched - 1]);
 }
 
+// The input is fixed throughout one request. Normalize its tail once even
+// when the provider streams hundreds of updates for the same passage.
+export function continuationReader(before: string, removeRepeat: boolean) {
+  const input = removeRepeat && before ? normalizedTail(before) : "";
+  return (raw: string, streaming = false) => {
+    const clean = cleanContinuation(raw);
+    return input && clean ? trimOverlap(input, clean, streaming) : clean;
+  };
+}
+
 export function continuationText(
   before: string,
   raw: string,
   removeRepeat: boolean,
   streaming = false,
 ) {
-  const clean = cleanContinuation(raw);
-  return removeRepeat ? trimRepeatedPrefix(before, clean, streaming) : clean;
+  return continuationReader(before, removeRepeat)(raw, streaming);
 }

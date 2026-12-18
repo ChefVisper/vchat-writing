@@ -211,6 +211,7 @@ test("library, snapshots, branches, presets, search and exports", async ({
   await page.getByRole("button", { name: "Restore", exact: true }).click();
   await expectEditor(page, "A quiet room.\n\nA window opens.");
   await page.getByRole("button", { name: "Branch", exact: true }).click();
+  await page.getByRole("button", { name: "New Branch", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Story title" })).toHaveValue(
     "Test manuscript · Branch 1",
   );
@@ -249,7 +250,7 @@ test("library, snapshots, branches, presets, search and exports", async ({
   await expectEditor(page, "A quiet room.\n\nA window opens.");
   await page.getByRole("button", { name: "My stories", exact: true }).click();
   await expect(page.getByRole("heading", { name: "My stories" })).toBeVisible();
-  await expect(page.locator(".story-card")).toHaveCount(3);
+  await expect(page.locator(".story-card")).toHaveCount(2);
   await page.getByRole("button", { name: "New story", exact: true }).click();
   await expectEditor(page, "");
 });

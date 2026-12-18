@@ -50,7 +50,7 @@ export function PromptInspector({
       <p className="help">
         Use {"{{context}}"} for memory, notes, lore, and earlier text;
         {" {{story}}"} for the continuation point. Both are required. Changes
-        are saved with this story and used on the next Continue.
+        apply to all stories on this device.
         {wb &&
           " Selected Writer's Block controls are added before this template. Change them in Settings."}
       </p>
