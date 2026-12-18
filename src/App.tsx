@@ -15,6 +15,7 @@ import {
   Redo2,
   SlidersHorizontal,
   NotebookPen,
+  PenLine,
   Globe2,
   Layers,
   Plug,
@@ -127,6 +128,8 @@ export default function App() {
   const [instructionOpen, setInstructionOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState("");
+  const activity = phase.replace(/^Updating /, "") || "Writing";
+  const stopLabel = "Stop " + activity.toLowerCase();
   const [status, setStatus] = useState("Not connected");
   const [error, setError] = useState("");
   const [settingsError, setSettingsError] = useState("");
@@ -1232,8 +1235,15 @@ export default function App() {
                     <Redo2 size={17} />
                   </button>
                   <BranchMenu story={story} busy={busy} />
-                  <span className="document-status">
-                    {busy ? phase + "…" : words.toLocaleString() + " words"}
+                  <span
+                    className="document-status"
+                    title={busy ? phase : words.toLocaleString() + " words"}
+                  >
+                    {busy && phase.startsWith("Updating ") && (
+                      <span>Updating </span>
+                    )}
+                    {busy ? activity + "…" : words.toLocaleString()}
+                    {!busy && <span> words</span>}
                   </span>
                 </div>
                 <div className="dock-actions">
@@ -1261,19 +1271,26 @@ export default function App() {
                   <button
                     disabled={busy}
                     onClick={() => void generate(false, "note")}
+                    className="dock-tool"
+                    aria-label="Note"
                     title="Update notes only"
                   >
-                    Note
+                    <NotebookPen size={17} aria-hidden="true" />
+                    <span>Note</span>
                   </button>
                   <button
                     disabled={busy}
                     onClick={() => void generate(false, "write")}
+                    className="dock-tool"
+                    aria-label="Write"
                     title="Write prose only"
                   >
-                    Write
+                    <PenLine size={17} aria-hidden="true" />
+                    <span>Write</span>
                   </button>
                   <button
                     className="retry"
+                    aria-label="Retry"
                     disabled={
                       busy ||
                       !story.segments.length ||
@@ -1286,15 +1303,14 @@ export default function App() {
                     <span>Retry</span>
                   </button>
                   {busy ? (
-                    <button className="primary" onClick={stop}>
-                      <Square size={15} />{" "}
-                      {phase === "Updating notes"
-                        ? "Stop notes"
-                        : phase === "Updating states"
-                          ? "Stop states"
-                          : phase === "Rewriting"
-                            ? "Stop rewriting"
-                            : "Stop writing"}
+                    <button
+                      className="primary stop"
+                      onClick={stop}
+                      aria-label={stopLabel}
+                      title={stopLabel}
+                    >
+                      <Square size={15} aria-hidden="true" />
+                      Stop<span>{activity.toLowerCase()}</span>
                     </button>
                   ) : (
                     <button

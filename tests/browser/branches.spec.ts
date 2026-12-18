@@ -166,3 +166,32 @@ test("an old nested branch survives migration, deletion of its parent and reload
   await button("Branch").click();
   await expect(button("Branch 2")).toHaveCount(0);
 });
+
+test("the bottom toolbar stays on one line with a long manuscript on mobile", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await setEditorText(page, "word ".repeat(15315));
+  const dock = page.locator(".compose-dock");
+  await expect(dock.locator(".document-status")).toContainText(/15.315/);
+  for (const width of [320, 360, 375, 390, 412, 438, 550, 600]) {
+    await page.setViewportSize({ width, height: 740 });
+    const layout = await dock.evaluate((el) => {
+      const centers = [...el.querySelectorAll("button")].map((button) => {
+        const rect = button.getBoundingClientRect();
+        return rect.y + rect.height / 2;
+      });
+      const status = el.querySelector(".document-status")!;
+      return {
+        aligned: Math.max(...centers) - Math.min(...centers) < 1,
+        overflow: el.scrollWidth - el.clientWidth,
+        clipped: status.scrollWidth > status.clientWidth,
+      };
+    });
+    expect(layout, "width " + width).toEqual({
+      aligned: true,
+      overflow: 0,
+      clipped: false,
+    });
+  }
+});
