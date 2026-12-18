@@ -286,6 +286,22 @@ export function CreateWorkspace({
         : await fetchChubCharacter(characterLink, c.signal);
       c.signal.throwIfAborted();
       const { result: preview, ...context } = data;
+      // Keep a completed import even if the page reloads before draft autosave.
+      if (draft.current) {
+        const next = {
+          ...draft.current,
+          result: preview,
+          imported: context,
+          resultThoughts: "",
+        };
+        draft.current = next;
+        await storage
+          .setPref(PREF, next)
+          .catch(() =>
+            setError("Create draft could not be saved on this device."),
+          );
+        c.signal.throwIfAborted();
+      }
       setResult(preview);
       setImported(context);
       setResultThoughts("");

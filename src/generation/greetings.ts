@@ -25,6 +25,6 @@ export function greetingStory(source: Story, greeting: Greeting): Story {
     lastUpdateText: "",
     nextInstruction: "",
     keepInstruction: false,
-    parent: source.parent || source.id,
+    parent: undefined,
   };
 }

@@ -209,6 +209,13 @@ async function seed(page: Page, enabled = false) {
           thinkingMaxTokens: 256,
         };
       useStore.getState().add(story);
+      useStore.getState().patch({
+        connection: story.connection,
+        noteConnection: story.noteConnection,
+        noteConnectionMode: story.noteConnectionMode,
+        settings: story.settings,
+        ff54: story.ff54,
+      });
       await useStore.getState().flush();
     },
     { enabled, endpoint },
@@ -708,6 +715,7 @@ test("states follow passage undo, redo, retry, manual edits, snapshots, branches
     manual.internalStates.currentId,
   );
   await page.getByRole("button", { name: "Branch", exact: true }).click();
+  await page.getByRole("button", { name: "New Branch", exact: true }).click();
   const branch = await currentStory(page);
   expect(branch.parent).toBe(manual.id);
   expect(branch.internalStates.currentId).toBe(manual.internalStates.currentId);
@@ -744,7 +752,7 @@ test("states follow passage undo, redo, retry, manual edits, snapshots, branches
         exact: true,
       }),
     ).toHaveValue("Established: Mira wants a manual correction.");
-    expect((await currentStory(other)).ff54).toEqual(branch.ff54);
+    expect((await currentStory(other)).ff54).toBeUndefined();
   } finally {
     await fresh.close();
   }

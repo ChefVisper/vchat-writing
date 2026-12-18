@@ -348,6 +348,7 @@ a {
 }
 .compose-dock {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 14px;
   min-height: 43px;
@@ -364,6 +365,63 @@ a {
   align-items: center;
   gap: 5px;
   flex-shrink: 0;
+}
+.branch-control {
+  position: relative;
+}
+.branch-popup {
+  position: absolute;
+  z-index: 10;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: min(228px, calc(100vw - 100px));
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bar);
+  box-shadow: 0 8px 24px #0004;
+}
+.branch-list {
+  overflow-y: auto;
+  max-height: min(320px, 45dvh);
+  overscroll-behavior: contain;
+}
+.branch-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.branch-popup button {
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  min-height: 40px;
+}
+.branch-popup button:hover, .branch-popup button:focus-visible,
+.branch-popup .branch-remove {
+  background: var(--hover);
+}
+.branch-choice, .branch-new {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+}
+.branch-choice span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.branch-choice[aria-current="true"] {
+  font-weight: 700;
+}
+.branch-popup .branch-remove {
+  width: 36px;
+  min-height: 34px;
+  flex-shrink: 0;
+}
+.branch-new {
+  width: 100%;
+  margin-top: 3px;
 }
 .thinking-record pre {
   white-space: pre-wrap;

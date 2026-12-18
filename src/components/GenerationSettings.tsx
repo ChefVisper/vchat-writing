@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   defaults,
   noteConnection,
@@ -19,6 +19,7 @@ export function ConnectionPanel({
   setKey,
   onStatus,
   modelOnly = false,
+  catalogId = credentialId(story.connection),
 }: {
   story: Story;
   patch: (p: Partial<Story>) => void;
@@ -26,12 +27,32 @@ export function ConnectionPanel({
   setKey: (s: string) => void;
   onStatus: (s: string) => void;
   modelOnly?: boolean;
+  catalogId?: string;
 }) {
   const [testing, setTesting] = useState(false);
   const [fetchingModels, setFetchingModels] = useState(false);
   const [models, setModels] = useState<string[]>([]);
   const [modelError, setModelError] = useState("");
   const c = story.connection;
+  const catalogKey = "models:" + catalogId;
+  const request = useRef(0);
+  useEffect(() => {
+    const version = ++request.current;
+    setModels([]);
+    setFetchingModels(false);
+    setTesting(false);
+    setModelError("");
+    void storage
+      .pref(catalogKey)
+      .then((saved) => {
+        if (request.current === version && Array.isArray(saved))
+          setModels(saved);
+      })
+      .catch(() => {});
+    return () => {
+      request.current++;
+    };
+  }, [catalogKey]);
   return (
     <>
       <h2>Connection</h2>
@@ -115,23 +136,30 @@ export function ConnectionPanel({
       )}
       <div className="model-fetch">
         <button
-          disabled={fetchingModels}
+          disabled={fetchingModels || testing}
           onClick={async () => {
+            const version = ++request.current;
             setFetchingModels(true);
             setModelError("");
             try {
               const found = await providers[c.kind].listModels(c, apiKey);
+              if (version !== request.current) return;
               setModels(found);
+              void storage.setPref(catalogKey, found).catch(() => {
+                if (version === request.current)
+                  setModelError("Could not save the fetched model list.");
+              });
               if (found.length === 1)
                 patch({ connection: { ...c, model: found[0] } });
             } catch (error) {
+              if (version !== request.current) return;
               setModelError(
                 error instanceof Error
                   ? error.message
                   : "Could not fetch models.",
               );
             } finally {
-              setFetchingModels(false);
+              if (version === request.current) setFetchingModels(false);
             }
           }}
         >
@@ -163,11 +191,13 @@ export function ConnectionPanel({
       )}
       <button
         className="primary full"
-        disabled={testing}
+        disabled={testing || fetchingModels}
         onClick={async () => {
+          const version = ++request.current;
           setTesting(true);
           try {
             const result = await providers[c.kind].info(c, apiKey);
+            if (version !== request.current) return;
             patch({
               connection: { ...c, model: result.model },
             });
@@ -179,11 +209,12 @@ export function ConnectionPanel({
                   : ""),
             );
           } catch (error) {
+            if (version !== request.current) return;
             onStatus(
               error instanceof Error ? error.message : "Connection failed.",
             );
           } finally {
-            setTesting(false);
+            if (version === request.current) setTesting(false);
           }
         }}
       >
@@ -277,6 +308,7 @@ export function ConnectionsPanel({
                 : { connection: p.connection },
             )
           }
+          catalogId={id}
           apiKey={keys[id] || ""}
           setKey={(value) => setCredential(id, value)}
           onStatus={onStatus}
