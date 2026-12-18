@@ -3,9 +3,13 @@ import type { Settings, Story } from "../types";
 export function totalOutput(settings: Settings) {
   return settings.maxTokens + settings.thinkingMaxTokens;
 }
+export function writingThoughts(story: Story) {
+  // Keep retired workspace records in backups without using them in writing.
+  return (story.thoughts ?? []).filter((thought) => thought.purpose !== "game");
+}
 export function thinkingContext(story: Story) {
   return story.settings.includeThinking
-    ? (story.thoughts ?? [])
+    ? writingThoughts(story)
         .filter((t) => t.selected)
         .map((t) => `${t.model} (${t.purpose}):\n${t.text}`)
         .join("\n\n")

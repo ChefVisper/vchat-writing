@@ -1,6 +1,6 @@
 import type { Story } from "../types";
 import { Toggle } from "./Fields";
-import { tokenEstimate } from "../generation/thinking";
+import { tokenEstimate, writingThoughts } from "../generation/thinking";
 export function ThinkingPanel({
   story,
   patch,
@@ -8,7 +8,8 @@ export function ThinkingPanel({
   story: Story;
   patch: (p: Partial<Story>) => void;
 }) {
-  const thoughts = story.thoughts ?? [];
+  const savedThoughts = story.thoughts ?? [];
+  const thoughts = writingThoughts(story);
   return (
     <>
       <h2>Thinking</h2>
@@ -46,7 +47,7 @@ export function ThinkingPanel({
             value={t.selected}
             onChange={(selected) =>
               patch({
-                thoughts: thoughts.map((x) =>
+                thoughts: savedThoughts.map((x) =>
                   x.id === t.id ? { ...x, selected } : x,
                 ),
               })
@@ -55,7 +56,7 @@ export function ThinkingPanel({
           <pre>{t.text}</pre>
           <button
             onClick={() =>
-              patch({ thoughts: thoughts.filter((x) => x.id !== t.id) })
+              patch({ thoughts: savedThoughts.filter((x) => x.id !== t.id) })
             }
           >
             Delete thinking record

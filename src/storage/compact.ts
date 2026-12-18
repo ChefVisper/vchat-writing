@@ -1,4 +1,5 @@
 import type { Story, Note, Revision } from "../types";
+import { changedSpan } from "../textChanges";
 
 type Document =
   string | { base: number; keep: number; tail: number; insert: string };
@@ -18,7 +19,7 @@ export interface PackedStory {
 // storing only their changed span. This preserves the complete history.
 export function packStory(story: Story): PackedStory {
   const documents: Document[] = [story.text];
-  const ids = new Map<string, number>([[story.text, 0]]);
+  const deltaIds = new Map<string, number>();
   const revisions: Revision[] = [],
     noteSnapshots: unknown[] = [];
   const revisionIds = new Map<string, number>(),
@@ -49,34 +50,20 @@ export function packStory(story: Story): PackedStory {
     return { $notes: id };
   };
   const reference = (text: string): Ref => {
-    const known = ids.get(text);
+    if (text === story.text) return { $doc: 0 };
+    const { from: keep, beforeEnd, afterEnd } = changedSpan(story.text, text);
+    const tail = story.text.length - beforeEnd;
+    const insert = text.slice(keep, afterEnd);
+    // The delta identifies the document relative to documents[0]. Keying by
+    // full manuscript strings makes same-length edits costly to deduplicate.
+    const key = `${keep}:${tail}:${insert}`;
+    const known = deltaIds.get(key);
     if (known !== undefined) return { $doc: known };
-    const base = story.text;
-    let keep = 0,
-      tail = 0;
-    if (base.startsWith(text) || text.startsWith(base))
-      keep = Math.min(base.length, text.length);
-    else {
-      while (
-        keep < base.length &&
-        keep < text.length &&
-        base.charCodeAt(keep) === text.charCodeAt(keep)
-      )
-        keep++;
-      while (
-        tail < base.length - keep &&
-        tail < text.length - keep &&
-        base.charCodeAt(base.length - tail - 1) ===
-          text.charCodeAt(text.length - tail - 1)
-      )
-        tail++;
-    }
-    const insert = text.slice(keep, text.length - tail);
     const id = documents.length;
     documents.push(
       insert.length + 60 < text.length ? { base: 0, keep, tail, insert } : text,
     );
-    ids.set(text, id);
+    deltaIds.set(key, id);
     return { $doc: id };
   };
   return {

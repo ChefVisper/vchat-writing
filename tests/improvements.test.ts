@@ -4,10 +4,34 @@ import { packStory, unpackStory } from "../src/storage/compact";
 import { exportProject, importProject } from "../src/storage/transfer";
 import { branchTitle, trimIncomplete } from "../src/generation/history";
 import { buildRewritePrompt } from "../src/generation/rewrite";
+import { thinkingContext, writingThoughts } from "../src/generation/thinking";
 import { buildPrompt, estimate } from "../src/context/promptBuilder";
 import { taskInstructions } from "../src/providers/types";
 
 describe("compact persistence", () => {
+  it("keeps legacy workspace data in full project backups", () => {
+    const source = newStory();
+    const archived = {
+      id: "legacy",
+      at: 0,
+      model: "model",
+      provider: "kobold",
+      purpose: "game",
+      text: "Archived reasoning.",
+      selected: true,
+    } as const;
+    const story = {
+      ...source,
+      text: "Writing manuscript.",
+      settings: { ...source.settings, includeThinking: true },
+      thoughts: [archived],
+      vgame: { pages: [{ prose: "Archived game passage." }] },
+    };
+    const imported = importProject(exportProject(story));
+    expect(imported).toEqual(story);
+    expect(writingThoughts(imported)).toEqual([]);
+    expect(thinkingContext(imported)).toBe("");
+  });
   it("retains a large manuscript's complete history without full copies", () => {
     const s = newStory();
     const base = "A paragraph of a long manuscript.\n\n".repeat(16000);
