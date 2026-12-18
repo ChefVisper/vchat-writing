@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Shuffle, X } from "lucide-react";
+import { ChevronRight, GitBranch, Shuffle, X } from "lucide-react";
 import { useStore } from "../store";
 import { branchLabel } from "../branches";
 import { branchTitle } from "../generation/history";
@@ -63,12 +63,15 @@ export function BranchMenu({ story, busy }: { story: Story; busy: boolean }) {
     >
       <button
         ref={trigger}
+        className="icon"
+        aria-label="Branch"
+        title="Branch"
         disabled={busy}
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => setOpen(!open)}
       >
-        Branch
+        <GitBranch size={17} aria-hidden="true" />
       </button>
       {open && !busy && (
         <div className="branch-popup" role="dialog" aria-label="Story branches">

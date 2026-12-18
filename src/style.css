@@ -347,10 +347,11 @@ a {
   background: rgba(139, 190, 255, 0.22);
 }
 .compose-dock {
+  container: dock / inline-size;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 4px;
+  white-space: nowrap;
   min-height: 43px;
   padding: 6px 0 0;
   flex-shrink: 0;
@@ -358,13 +359,14 @@ a {
 .document-status {
   font-size: 12px;
   color: var(--muted);
-  min-width: 85px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .dock-left {
   display: flex;
   align-items: center;
   gap: 5px;
-  flex-shrink: 0;
+  min-width: 0;
 }
 .branch-control {
   position: relative;
@@ -465,6 +467,7 @@ a {
 }
 .dock-actions {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 5px;
   margin-left: auto;
@@ -482,6 +485,65 @@ a {
 }
 .retry {
   background: var(--accent-bg);
+}
+.dock-tool svg {
+  display: none;
+}
+@container dock (max-width: 560px) {
+  .dock-actions,
+  .dock-left {
+    gap: 3px;
+  }
+  .dock-actions button {
+    padding: 5px 6px;
+    min-height: 32px;
+    font-size: 12px;
+  }
+  .dock-actions .primary {
+    min-width: 64px;
+  }
+  .document-status {
+    font-size: 11px;
+  }
+  .dock-actions kbd,
+  .stop span,
+  .retry svg {
+    display: none;
+  }
+}
+@container dock (max-width: 425px) {
+  .dock-tool span,
+  .document-status span {
+    display: none;
+  }
+  .dock-tool svg {
+    display: block;
+  }
+  .dock-left .icon,
+  .dock-actions .instruction-button,
+  .dock-actions .dock-tool {
+    width: clamp(26px, 8.6cqi, 36px);
+    height: 32px;
+    padding: 0;
+  }
+}
+@container dock (max-width: 360px) {
+  .retry span {
+    display: none;
+  }
+  .retry svg {
+    display: block;
+  }
+  .dock-actions .retry {
+    width: clamp(26px, 8.6cqi, 36px);
+    padding: 0;
+  }
+}
+@container dock (max-width: 335px) {
+  .dock-left,
+  .dock-actions {
+    gap: 1px;
+  }
 }
 kbd {
   font-family: inherit;
@@ -896,9 +958,6 @@ summary svg {
   .side-panel {
     width: 310px;
   }
-  .has-panel .document-status {
-    display: none;
-  }
   .has-panel .length-control {
     gap: 5px;
   }
@@ -943,9 +1002,6 @@ summary svg {
     overflow: hidden;
     text-overflow: ellipsis;
     font-size: 12px;
-  }
-  .has-panel .document-status {
-    display: block;
   }
   .has-panel .length-control input[type="range"] {
     width: 130px;
@@ -1013,23 +1069,7 @@ summary svg {
     padding: 10px;
   }
   .compose-dock {
-    flex-wrap: wrap;
-    gap: 5px;
     min-height: 38px;
-  }
-  .document-status,
-  .has-panel .document-status {
-    display: block;
-    flex: 1 0 100%;
-    font-size: 11px;
-  }
-  .dock-left {
-    flex: 1 0 100%;
-  }
-  .dock-left .document-status {
-    display: block;
-    flex: 1;
-    min-width: 0;
   }
   .length-control {
     flex: 1;
@@ -1046,20 +1086,6 @@ summary svg {
     font-size: 12px;
   }
   .length-control > span {
-    display: none;
-  }
-  .dock-actions {
-    gap: 4px;
-  }
-  .dock-actions button {
-    padding: 6px 8px;
-    font-size: 12px;
-  }
-  .continue {
-    min-width: 70px;
-  }
-  .dock-actions kbd,
-  .retry svg {
     display: none;
   }
   .story-grid {
